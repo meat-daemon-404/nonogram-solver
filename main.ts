@@ -458,13 +458,31 @@ class Solver {  w: number;
   }
 }
 
-function parsePuzzle(text: string): Puzzle {
-  const lines = text.trim().split('\n');
-  const [w, h] = lines[0]!.trim().split(/\s+/).map(Number);
-  const clue = (l: string): number[] => (l.trim() === '0' ? [] : l.trim().split(/\s+/).map(Number));
-  const rows = lines.slice(1, 1 + h!).map(clue);
-  const cols = lines.slice(1 + h!, 1 + h! + w!).map(clue);
-  return { w: w!, h: h!, rows, cols };
+function readPuzzle(path: string): Puzzle {
+  const lines = readFileSync(path, 'utf8').trim().split('\n');
+  const invalid = (why: string) => new Error(`${path}: ${why}`);
+  const positive = (s: string) => /^\d+$/.test(s) && Number(s) > 0;
+  const dims = lines[0]!.trim().split(/\s+/);
+  const w = Number(dims[0]), h = Number(dims[1]);
+  if (dims.length !== 2 || !dims.every(positive) || w > MAXN || h > MAXN) {
+    throw invalid(`expected two dimensions between 1 and ${MAXN}`);
+  }
+  if (lines.length !== 1 + h + w) throw invalid(`expected ${h + w} clue lines, got ${lines.length - 1}`);
+
+  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  function clue(line: string, length: number, label: string): number[] {
+    const text = line.trim();
+    if (text === '0') return [];
+    const tokens = text.split(/\s+/);
+    if (!tokens.every(positive)) throw invalid(`${label}: expected positive integers or a single 0`);
+    const runs = tokens.map(Number);
+    if (sum(runs) + runs.length - 1 > length) throw invalid(`${label}: runs and gaps exceed line length`);
+    return runs;
+  }
+  const rows = lines.slice(1, 1 + h).map((line, i) => clue(line, w, `row ${i + 1}`));
+  const cols = lines.slice(1 + h).map((line, i) => clue(line, h, `column ${i + 1}`));
+  if (sum(rows.map(sum)) !== sum(cols.map(sum))) throw invalid('row and column totals differ');
+  return { w, h, rows, cols };
 }
 
 function gridText(p: Puzzle, grid: Int8Array): string {
@@ -488,7 +506,7 @@ const ids = readdirSync(I, { withFileTypes: true })
     (entry.isSymbolicLink() && statSync(join(I, entry.name), { throwIfNoEntry: false })?.isDirectory()))
   .map(entry => entry.name)
   .sort();
-const puzzles = ids.map((id) => ({ id, puzzle: parsePuzzle(readFileSync(join(I, id, 'puzzle.txt'), 'utf8')) }));
+const puzzles = ids.map((id) => ({ id, puzzle: readPuzzle(join(I, id, 'puzzle.txt')) }));
 puzzles.sort((a, b) => (a.puzzle.w * a.puzzle.h - b.puzzle.w * b.puzzle.h) || (a.id < b.id ? -1 : 1));
 for (const { id, puzzle } of puzzles) {
   const solver = new Solver(puzzle, 0);
