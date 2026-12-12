@@ -238,7 +238,20 @@ class Solver {  w: number;
         lineSt[t] = grid[isRow ? idx * w + t : t * w + idx]!;
         if (lineSt[t] === UNKNOWN) unknowns++;
       }
-      if (unknowns === 0) continue; // fully determined: nothing to learn
+      if (unknowns === 0) {
+        // Crossing lines or a guess may have filled the last cells since this
+        // line was checked. Validate the runs without spending a DP solve.
+        let run = 0, j = 0;
+        for (let t = 0; t <= n; t++) {
+          if (t < n && lineSt[t] === FILLED) run++;
+          else if (run > 0) {
+            if (run !== clues[j++]) return CONTRADICTION;
+            run = 0;
+          }
+        }
+        if (j !== clues.length) return CONTRADICTION;
+        continue;
+      }
       if (!solveLine(clues, lineSt, n, lineOut)) return CONTRADICTION;
       for (let t = 0; t < n; t++) {
         const v = lineOut[t]!;
