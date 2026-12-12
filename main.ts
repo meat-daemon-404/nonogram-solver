@@ -2,7 +2,7 @@
 // Deterministic: all budgets are counted in work units (line solves / search nodes);
 // the wall clock is never read. Single self-contained file, no dependencies.
 // Run: node /bot/main.ts   (reads $MAKEFUN_INPUT_DIR or /input, writes $MAKEFUN_OUTPUT_DIR or /output)
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -460,7 +460,7 @@ class Solver {  w: number;
 
 function parsePuzzle(text: string): Puzzle {
   const lines = text.trim().split('\n');
-  const [w, h] = lines[0]!.split(' ').map(Number);
+  const [w, h] = lines[0]!.trim().split(/\s+/).map(Number);
   const clue = (l: string): number[] => (l.trim() === '0' ? [] : l.trim().split(/\s+/).map(Number));
   const rows = lines.slice(1, 1 + h!).map(clue);
   const cols = lines.slice(1 + h!, 1 + h! + w!).map(clue);
@@ -482,7 +482,12 @@ const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 // Solve smallest first: easy puzzles bank their points before the hard
 // ones spend the shared work budget. Order is by cell count, ties by id,
 // so it is deterministic.
-const ids = readdirSync(I).sort();
+// Loose files are not puzzle IDs. Keep directory symlinks usable as before.
+const ids = readdirSync(I, { withFileTypes: true })
+  .filter(entry => entry.isDirectory() ||
+    (entry.isSymbolicLink() && statSync(join(I, entry.name), { throwIfNoEntry: false })?.isDirectory()))
+  .map(entry => entry.name)
+  .sort();
 const puzzles = ids.map((id) => ({ id, puzzle: parsePuzzle(readFileSync(join(I, id, 'puzzle.txt'), 'utf8')) }));
 puzzles.sort((a, b) => (a.puzzle.w * a.puzzle.h - b.puzzle.w * b.puzzle.h) || (a.id < b.id ? -1 : 1));
 for (const { id, puzzle } of puzzles) {
